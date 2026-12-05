@@ -1,13 +1,10 @@
 package club.interfaz.graficas;
 
 import java.awt.Component;
-import java.awt.Dimension;
 
-import javax.swing.JFrame;
 import javax.swing.JTabbedPane;
-import javax.swing.SwingUtilities;
 
-import club.persistencia.CentralPersistencia;
+import club.interfaz.AplicacionSwing;
 
 /**
  * Pantalla "Reportes del club" del administrador: una pestaña por gráfica. Se agrega a la ventana del
@@ -32,17 +29,8 @@ public class PanelGraficas extends JTabbedPane {
         if (visible instanceof PanelGrafica) ((PanelGrafica) visible).refrescar();
     }
 
-    /** Permite ver las gráficas por separado mientras se integran a la ventana del administrador. */
+    /** Mantiene el punto de entrada anterior con el mismo inicio de sesión de la aplicación. */
     public static void main(String[] args) {
-        // Solo carga los datos de persistencia; no los vuelve a guardar al cerrar
-        CentralPersistencia.getPersistenciaClub(CentralPersistencia.JSON).cargarClub();
-        SwingUtilities.invokeLater(() -> {
-            JFrame ventana = new JFrame("Club Deportivo Séneca · Reportes del club");
-            ventana.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            ventana.setContentPane(new PanelGraficas());
-            ventana.setMinimumSize(new Dimension(1000, 680));
-            ventana.setLocationRelativeTo(null);
-            ventana.setVisible(true);
-        });
+        AplicacionSwing.main(args);
     }
 }

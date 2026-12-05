@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import club.deportes.Deporte;
+import club.deportes.Equipo;
 import club.entrenamientos.EstadoAsistencia;
 import club.entrenamientos.RegistroEntrenamiento;
 import club.entrenamientos.SesionEntrenamiento;
@@ -19,13 +20,13 @@ import club.usuarios.Socio;
 final class PersistenciaEntrenamientosJson {
 
 	static final String ARCHIVO = "entrenamientos.json";
+	static final String CONVOCATORIA_EQUIPO = "CONVOCATORIA_EQUIPO";
 
 	void cargar(List<Map<String, String>> registros) {
 		Map<String, SesionEntrenamiento> sesiones = new LinkedHashMap<String, SesionEntrenamiento>();
 		for (Map<String, String> registro : registros) {
 			if (!"SESION".equals(registro.get("registro"))) continue;
-			List<Socio> convocados = new ArrayList<Socio>();
-			for (String email : PersistenciaSoporte.separar(PersistenciaSoporte.requerido(registro, "convocados"))) convocados.add(PersistenciaSoporte.socio(email));
+			List<Socio> convocados = leerConvocados(registro);
 			SesionEntrenamiento sesion = SesionEntrenamiento.restaurar(
 					(Entrenador) RepositorioUsuarios.buscarPorEmail(PersistenciaSoporte.requerido(registro, "entrenador")),
 					Deporte.getDeportesRegistrados().get(PersistenciaSoporte.requerido(registro, "deporte")),
@@ -35,6 +36,12 @@ final class PersistenciaEntrenamientosJson {
 			sesiones.put(PersistenciaSoporte.requerido(registro, "id"), sesion);
 		}
 		for (Map<String, String> registro : registros) {
+			if (CONVOCATORIA_EQUIPO.equals(registro.get("registro"))) {
+				SesionEntrenamiento sesion = sesiones.get(PersistenciaSoporte.requerido(registro, "sesion"));
+				Equipo equipo = Equipo.getEquiposRegistrados().get(PersistenciaSoporte.requerido(registro, "equipo"));
+				sesion.restaurarConvocatoriaEquipo(equipo, leerConvocados(registro));
+				continue;
+			}
 			if (!"REGISTRO".equals(registro.get("registro"))) continue;
 			String calificacion = PersistenciaSoporte.requerido(registro, "calificacion");
 			sesiones.get(PersistenciaSoporte.requerido(registro, "sesion")).restaurarRegistro(
@@ -42,6 +49,11 @@ final class PersistenciaEntrenamientosJson {
 					EstadoAsistencia.valueOf(PersistenciaSoporte.requerido(registro, "estado")),
 					calificacion.isEmpty() ? null : Integer.valueOf(calificacion), PersistenciaSoporte.requerido(registro, "comentario"));
 		}
+	}
+
+	private List<Socio> leerConvocados(Map<String, String> registro) {
+		return PersistenciaSoporte.separar(PersistenciaSoporte.requerido(registro, "convocados")).stream()
+				.map(PersistenciaSoporte::socio).toList();
 	}
 
 	String serializar() {
@@ -53,6 +65,11 @@ final class PersistenciaEntrenamientosJson {
 			valores.put("deporte", sesion.getDeporte().getNombre()); valores.put("instalacion", sesion.getInstalacion().getNombre());
 			valores.put("fechaHora", sesion.getFechaHora().toString()); valores.put("duracion", String.valueOf(sesion.getDuracion().getSeconds()));
 			valores.put("convocados", PersistenciaSoporte.unirSocios(sesion.getConvocados())); objetos.add(Json.objeto(valores));
+			for (Map.Entry<Equipo, List<Socio>> convocatoria : sesion.getConvocadosPorEquipo().entrySet()) {
+				objetos.add(Json.objeto(Map.of("registro", CONVOCATORIA_EQUIPO, "sesion", id,
+						"equipo", convocatoria.getKey().getNombre(),
+						"convocados", PersistenciaSoporte.unirSocios(convocatoria.getValue()))));
+			}
 			for (RegistroEntrenamiento registro : sesion.getRegistros().values()) {
 				Map<String, String> evaluacion = new LinkedHashMap<String, String>();
 				evaluacion.put("registro", "REGISTRO"); evaluacion.put("sesion", id); evaluacion.put("socio", registro.getSocio().getEmail());

@@ -34,6 +34,11 @@ import club.reportes.PeriodoReporte;
 import club.reportes.ReporteDeportivo;
 import club.reportes.RubroVenta;
 import club.tienda.GestorTienda;
+import club.tienda.Articulo;
+import club.tienda.CodigoDescuento;
+import club.tienda.Inventario;
+import club.tienda.Producto;
+import club.tienda.UbicacionInventario;
 import club.tienda.Venta;
 import club.tienda.SugerenciaProducto;
 import club.tienda.TipoSugerencia;
@@ -42,6 +47,8 @@ import club.torneos.Torneo;
 import club.torneos.TorneoInterno;
 import club.torneos.PersonaExterna;
 import club.torneos.CatalogoTorneos;
+import club.torneos.EncuentroTorneo;
+import club.torneos.EstadoTorneo;
 import club.usuarios.*;
 
 public class SesionActual {
@@ -119,6 +126,17 @@ public class SesionActual {
 			Instalacion instalacion, LocalDateTime fechaHora, Duration duracion) {
 		return new SesionEntrenamiento(obtenerEntrenador(),
 				deporte, instalacion, fechaHora, duracion);
+	}
+
+	public SesionEntrenamiento programarSesionEntrenamiento(Deporte deporte, Instalacion instalacion,
+			LocalDateTime fechaHora, Duration duracion, Equipo equipo) {
+		validarEquipoRegistrado(equipo);
+		return new SesionEntrenamiento(obtenerEntrenador(), deporte, instalacion, fechaHora, duracion, equipo);
+	}
+
+	public SesionEntrenamiento programarSesionEntrenamiento(Deporte deporte, Instalacion instalacion,
+			LocalDateTime fechaHora, Duration duracion, List<Socio> convocados) {
+		return new SesionEntrenamiento(obtenerEntrenador(), deporte, instalacion, fechaHora, duracion, convocados);
 	}
 
 	public void convocarEquipo(SesionEntrenamiento sesion, Equipo equipo) {
@@ -242,8 +260,59 @@ public class SesionActual {
 		return propias;
 	}
 
+	public void aprobarSugerencia(GestorTienda gestor, SugerenciaProducto sugerencia) {
+		gestor.aprobarSugerencia(sugerencia, obtenerAdministrador());
+	}
+
+	public void rechazarSugerencia(GestorTienda gestor, SugerenciaProducto sugerencia) {
+		gestor.rechazarSugerencia(sugerencia, obtenerAdministrador());
+	}
+
+	public void registrarProducto(GestorTienda gestor, Producto producto) {
+		obtenerAdministrador();
+		gestor.registrarProducto(producto);
+	}
+
+	public void registrarUbicacionInventario(GestorTienda gestor, String id, String nombre) {
+		obtenerAdministrador();
+		gestor.registrarUbicacion(new UbicacionInventario(id, nombre));
+	}
+
+	public void registrarCodigoEmpleado(GestorTienda gestor, String codigo, Empleado empleado) {
+		obtenerAdministrador();
+		if (empleado == null || !empleado.isActivo() || RepositorioUsuarios.buscarPorEmail(empleado.getEmail()) != empleado) {
+			throw new IllegalArgumentException("Selecciona un empleado activo del club");
+		}
+		gestor.registrarCodigo(new CodigoDescuento(codigo, empleado));
+	}
+
+	public void reabastecerInventario(GestorTienda gestor, Articulo articulo, UbicacionInventario ubicacion, int cantidad) {
+		obtenerAdministrador();
+		List<Inventario> existencias = gestor.consultarInventarios();
+		long total = existencias.stream().filter(i -> i.getArticulo() == articulo).mapToLong(Inventario::consultarCantidad).sum();
+		if (cantidad > Integer.MAX_VALUE - total) throw new IllegalArgumentException("La cantidad supera el máximo del artículo");
+		Inventario inventario = existencias.stream().filter(i -> i.getArticulo() == articulo && i.getUbicacion() == ubicacion)
+				.findFirst().orElseGet(() -> new Inventario(articulo, ubicacion, 0));
+		gestor.reabastecer(inventario, cantidad);
+	}
+
+	public void trasladarInventario(GestorTienda gestor, Inventario origen, UbicacionInventario destino, int cantidad) {
+		obtenerAdministrador();
+		gestor.trasladarAUbicacion(origen, destino, cantidad);
+	}
+
 	public Socio registrarSocio(String email, String contrasenia) {
-		return obtenerAdministrador().registrarSocio(email, contrasenia);
+		Administrador administrador = obtenerAdministrador();
+		if (email == null || !email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+			throw new IllegalArgumentException("El correo no tiene un formato válido");
+		}
+		if (RepositorioUsuarios.buscarPorEmail(email) != null) {
+			throw new IllegalArgumentException("Ya existe un usuario con ese correo");
+		}
+		if (contrasenia == null || contrasenia.length() < 6) {
+			throw new IllegalArgumentException("La contraseña debe tener al menos seis caracteres");
+		}
+		return administrador.registrarSocio(email, contrasenia);
 	}
 
 	public LocalDate consultarFechaNacimiento(Socio socio) {
@@ -287,6 +356,19 @@ public class SesionActual {
 
 	public void finalizarTorneo(TorneoInterno torneo) {
 		obtenerAdministrador().finalizarTorneo(torneo);
+	}
+
+	public EncuentroTorneo registrarEncuentroTorneo(TorneoInterno torneo, Object primero, Object segundo) {
+		validarTorneoEnCurso(torneo);
+		return torneo.crearEncuentro(primero, segundo);
+	}
+
+	public void registrarResultadoTorneo(EncuentroTorneo encuentro, int primero, int segundo) {
+		if (encuentro == null) throw new IllegalArgumentException("Selecciona un encuentro");
+		TorneoInterno torneo = encuentro.getTorneo();
+		validarTorneoEnCurso(torneo);
+		if (!torneo.getEncuentros().contains(encuentro)) throw new IllegalArgumentException("El encuentro no está registrado");
+		encuentro.registrarResultado(primero, segundo);
 	}
 
 	public void inscribirExterno(TorneoInterno torneo, PersonaExterna participante) {
@@ -336,6 +418,15 @@ public class SesionActual {
 
 	public void darDeBaja(Equipo equipo) { obtenerAdministrador().darDeBaja(equipo); }
 	public void darDeBaja(Socio socio) { obtenerAdministrador().darDeBaja(socio); }
+	public Turno asignarTurno(Empleado empleado, LocalDateTime inicio, LocalDateTime fin) {
+		PlantillaTurnos plantilla = obtenerAdministrador().getPlantillaTurnos();
+		if (empleado == null || !empleado.isActivo() || RepositorioUsuarios.buscarPorEmail(empleado.getEmail()) != empleado) {
+			throw new IllegalArgumentException("Selecciona un empleado activo del club");
+		}
+		Turno turno = new Turno(empleado, inicio, fin);
+		plantilla.agregarTurno(turno);
+		return turno;
+	}
 	public void aprobarCambioTurno(SolicitudCambioTurno solicitud) {
 		obtenerAdministrador().aprobarCambioTurno(solicitud);
 	}
@@ -393,6 +484,17 @@ public class SesionActual {
 		}
 		if (torneo == null || CatalogoTorneos.buscar(torneo.getId()) != torneo) {
 			throw new IllegalArgumentException("El torneo no existe");
+		}
+	}
+
+	private void validarTorneoEnCurso(TorneoInterno torneo) {
+		Administrador administrador = obtenerAdministrador();
+		if (torneo == null || CatalogoTorneos.buscar(torneo.getId()) != torneo
+				|| torneo.getAdministradorResponsable() != administrador) {
+			throw new IllegalArgumentException("Selecciona un torneo administrado por esta cuenta");
+		}
+		if (torneo.getEstado() != EstadoTorneo.EN_CURSO) {
+			throw new IllegalStateException("El torneo debe estar en curso");
 		}
 	}
 

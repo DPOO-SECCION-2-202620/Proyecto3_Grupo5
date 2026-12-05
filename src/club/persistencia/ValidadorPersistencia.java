@@ -29,7 +29,7 @@ final class ValidadorPersistencia {
 		Map<String, Boolean> instalaciones = validarReservas(datos.get(PersistenciaReservasJson.ARCHIVO), usuarios, deportes);
 		Map<String, Boolean> competencias = validarCompetencias(datos.get(PersistenciaCompetenciasJson.ARCHIVO), deportes, equipos);
 		validarPartidos(datos.get(PersistenciaPartidosJson.ARCHIVO), usuarios, deportes, equipos, competencias);
-		validarEntrenamientos(datos.get(PersistenciaEntrenamientosJson.ARCHIVO), usuarios, deportes, instalaciones);
+		validarEntrenamientos(datos.get(PersistenciaEntrenamientosJson.ARCHIVO), usuarios, deportes, instalaciones, equipos);
 		validarComercial(datos.get(PersistenciaComercialJson.ARCHIVO), usuarios);
 	}
 
@@ -207,7 +207,7 @@ final class ValidadorPersistencia {
 	}
 
 	private void validarEntrenamientos(List<Map<String, String>> registros, Map<String, String> usuarios,
-			Map<String, String> deportes, Map<String, Boolean> instalaciones) {
+			Map<String, String> deportes, Map<String, Boolean> instalaciones, Map<String, String> equipos) {
 		Map<String, List<String>> sesiones = new LinkedHashMap<String, List<String>>();
 		for (Map<String, String> r : registros) {
 			String clase = r.get("registro");
@@ -217,6 +217,12 @@ final class ValidadorPersistencia {
 				LocalDateTime.parse(requerido(r, "fechaHora")); if (Long.parseLong(requerido(r, "duracion")) <= 0) throw new PersistenciaException("Duración inválida");
 				for (String email : separar(requerido(r, "convocados"))) if (!"SOCIO".equals(usuarios.get(email))) throw new PersistenciaException("Convocado inexistente");
 				if (sesiones.put(id, separar(requerido(r, "convocados"))) != null) throw new PersistenciaException("Sesión duplicada");
+			} else if (PersistenciaEntrenamientosJson.CONVOCATORIA_EQUIPO.equals(clase)) {
+				List<String> convocados = sesiones.get(requerido(r, "sesion"));
+				if (convocados == null || !equipos.containsKey(requerido(r, "equipo"))
+						|| !convocados.containsAll(separar(requerido(r, "convocados")))) {
+					throw new PersistenciaException("Convocatoria de equipo inconsistente");
+				}
 			} else if ("REGISTRO".equals(clase)) {
 				if (!sesiones.containsKey(requerido(r, "sesion")) || !"SOCIO".equals(usuarios.get(requerido(r, "socio")))) throw new PersistenciaException("Registro de entrenamiento inconsistente");
 				if (!sesiones.get(r.get("sesion")).contains(r.get("socio"))) throw new PersistenciaException("Asistencia de un socio no convocado");

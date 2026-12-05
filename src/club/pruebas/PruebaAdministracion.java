@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import club.acceso.SesionActual;
 import club.deportes.Categoria;
 import club.deportes.Equipo;
 import club.deportes.Futbol;
@@ -26,6 +27,7 @@ import club.tienda.SugerenciaProducto;
 import club.tienda.TipoSugerencia;
 import club.tienda.UbicacionInventario;
 import club.usuarios.Administrador;
+import club.usuarios.RepositorioUsuarios;
 import club.usuarios.Socio;
 import club.torneos.EstadoTorneo;
 import club.torneos.CatalogoTorneos;
@@ -83,6 +85,33 @@ public class PruebaAdministracion {
 		assertFalse(socio.isActivo());
 	}
 
+	@Test void elRegistroDeSociosNoReemplazaUnaCuentaExistente() {
+		SesionActual sesion = new SesionActual(administrador);
+		String correo = "socio-registro-administrativo@club.co";
+		assertThrows(IllegalArgumentException.class, () -> sesion.registrarSocio("correo-invalido", "clave-valida"));
+		assertThrows(IllegalArgumentException.class, () -> sesion.registrarSocio(correo, "corta"));
+		Socio socio = sesion.registrarSocio(correo, "clave-valida");
+		assertThrows(IllegalArgumentException.class, () -> sesion.registrarSocio(correo, "otra-clave"));
+		assertSame(socio, RepositorioUsuarios.buscarPorEmail(correo));
+	}
+
+	@Test void soloElAdministradorResponsablePuedeRegistrarEncuentrosDeUnTorneoEnCurso() {
+		SesionActual responsable = new SesionActual(administrador);
+		SesionActual otro = new SesionActual(new Administrador("otro-admin-torneos@club.co", "clave"));
+		PersonaExterna externa2 = new PersonaExterna("EXT-2", "Otra participante", "Avanzado");
+		responsable.inscribirExterno(torneo, externo1);
+		responsable.inscribirExterno(torneo, externa2);
+		assertThrows(IllegalStateException.class, () -> responsable.registrarEncuentroTorneo(torneo, externo1, externa2));
+		responsable.iniciarTorneo(torneo);
+		assertThrows(IllegalArgumentException.class, () -> otro.registrarEncuentroTorneo(torneo, externo1, externa2));
+		var encuentro = responsable.registrarEncuentroTorneo(torneo, externo1, externa2);
+		assertThrows(IllegalArgumentException.class, () -> otro.registrarResultadoTorneo(encuentro, 2, 0));
+		responsable.registrarResultadoTorneo(encuentro, 2, 0);
+		assertEquals(2, encuentro.getPuntaje1());
+		responsable.finalizarTorneo(torneo);
+		assertThrows(IllegalStateException.class, () -> responsable.registrarEncuentroTorneo(torneo, externo1, externa2));
+	}
+
 	@Test void trasladaExistenciaEntreUbicacionesSinAlterarTotal() {
 		ContextoInventario contexto = inventario();
 		contexto.gestor.trasladar(contexto.origen, contexto.destino, 4);
@@ -97,6 +126,31 @@ public class PruebaAdministracion {
 				() -> contexto.gestor.trasladar(contexto.origen, contexto.destino, 11));
 		assertEquals(10, contexto.origen.consultarCantidad());
 		assertEquals(0, contexto.destino.consultarCantidad());
+	}
+
+	@Test void unTrasladoFallidoNoRegistraInventarioEnLaUbicacionVacia() {
+		ContextoInventario contexto = inventario();
+		UbicacionInventario nueva = new UbicacionInventario("otra-bodega", "Otra bodega");
+		contexto.gestor.registrarUbicacion(nueva);
+		SesionActual sesion = new SesionActual(administrador);
+		assertThrows(IllegalStateException.class,
+				() -> sesion.trasladarInventario(contexto.gestor, contexto.origen, nueva, 11));
+		assertEquals(10, contexto.origen.consultarCantidad());
+		assertEquals(2, contexto.gestor.consultarInventarios().size());
+
+		sesion.trasladarInventario(contexto.gestor, contexto.origen, nueva, 4);
+		Inventario trasladado = contexto.gestor.consultarInventarios().stream().filter(i -> i.getUbicacion() == nueva)
+				.findFirst().orElseThrow();
+		assertEquals(4, trasladado.consultarCantidad());
+		assertEquals(6, contexto.origen.consultarCantidad());
+	}
+
+	@Test void unTrasladoQueExcedeElMaximoDelDestinoMantieneLasDosExistencias() {
+		ContextoInventario contexto = inventario();
+		contexto.destino.reabastecer(Integer.MAX_VALUE);
+		assertThrows(IllegalArgumentException.class, () -> contexto.gestor.trasladar(contexto.origen, contexto.destino, 1));
+		assertEquals(10, contexto.origen.consultarCantidad());
+		assertEquals(Integer.MAX_VALUE, contexto.destino.consultarCantidad());
 	}
 
 	@Test void soloAdministradorApruebaSugerencias() {

@@ -32,7 +32,7 @@ import club.reportes.DatosGraficas.TipoActividad;
 class PanelHorarios extends PanelGrafica {
 
     private static final String[] DIAS = {"Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"};
-    private static final int PRIMERA_HORA = 6, ULTIMA_HORA = 22;
+    private static final int PRIMERA_HORA = 0, ULTIMA_HORA = 23;
     // Rampa secuencial de un solo tono: más oscuro = más actividad
     private static final Color[] RAMPA = {new Color(0xcce3fd), new Color(0x84b9f3), new Color(0x338ced),
         new Color(0x1b64be), new Color(0x0e3d7e)};

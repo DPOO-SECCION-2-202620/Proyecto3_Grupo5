@@ -40,6 +40,7 @@ public class Inventario {
 	
 	public void reabastecer(int cantidad) {
 		if (cantidad <= 0) throw new IllegalArgumentException("La cantidad no es válida");
+		if (cantidad > Integer.MAX_VALUE - this.cantidad) throw new IllegalArgumentException("La cantidad supera el máximo de la ubicación");
 		this.cantidad += cantidad;
 	}
 	
@@ -48,8 +49,8 @@ public class Inventario {
 			throw new IllegalArgumentException("Los datos del traslado no son válidos");
 		}
 		if (cantidad > this.cantidad) throw new IllegalStateException("Existencias insuficientes");
+		destino.reabastecer(cantidad);
 		this.cantidad -= cantidad;
-		destino.cantidad += cantidad;
 	}
 	
 	

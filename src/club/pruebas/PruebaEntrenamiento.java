@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,22 @@ public class PruebaEntrenamiento {
         assertEquals(EstadoAsistencia.TARDE, actualizado.getEstado());
         assertEquals(5, actualizado.getCalificacion());
         assertEquals("Buen trabajo", actualizado.getComentario());
+    }
+
+    @Test
+    void unaConvocatoriaInicialInvalidaNoOcupaLaInstalacion() {
+        SesionActual entrenador = new SesionActual(new Entrenador("entrenador@club.co", "clave"));
+        Futbol futbol = new Futbol();
+        Instalacion cancha = new Instalacion("Cancha principal");
+        LocalDateTime inicio = LocalDateTime.now().plusDays(1);
+        Duration duracion = Duration.ofMinutes(60);
+        Equipo vacio = new Equipo("Sin convocados", Categoria.SUB15, 7, futbol) { };
+        assertThrows(IllegalArgumentException.class,
+                () -> entrenador.programarSesionEntrenamiento(futbol, cancha, inicio, duracion, vacio));
+        assertThrows(IllegalArgumentException.class,
+                () -> entrenador.programarSesionEntrenamiento(futbol, cancha, inicio, duracion, List.of(crearSocio("nuevo@club.co"))));
+        assertTrue(SesionEntrenamiento.getSesiones().isEmpty());
+        assertTrue(cancha.getSesiones().isEmpty());
     }
 
     @Test

@@ -251,6 +251,23 @@ public class GestorTienda {
         origen.trasladar(destino, cantidad);
     }
 
+    public void trasladarAUbicacion(Inventario origen, UbicacionInventario destino, int cantidad) {
+        if (origen == null || !inventarios.contains(origen) || !ubicaciones.contains(destino)
+                || origen.getUbicacion() == destino) {
+            throw new IllegalArgumentException("Selecciona dos ubicaciones distintas y registradas");
+        }
+        for (Inventario inventario : inventarios) {
+            if (inventario.getArticulo() == origen.getArticulo() && inventario.getUbicacion() == destino) {
+                trasladar(origen, inventario, cantidad);
+                return;
+            }
+        }
+
+        Inventario nuevo = new Inventario(origen.getArticulo(), destino, 0);
+        origen.trasladar(nuevo, cantidad);
+        inventarios.add(nuevo);
+    }
+
     // -----------------------------
     // VENTAS
     // -----------------------------

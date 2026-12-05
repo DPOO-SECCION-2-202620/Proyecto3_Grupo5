@@ -6,8 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import club.Inscripciones.InscripcionAcademia;
 import club.Inscripciones.InscripcionEquipo;
+import club.acceso.SesionActual;
 import club.consola.ConsolaAdministrador;
 import club.deportes.Categoria;
 import club.deportes.Deporte;
@@ -32,6 +35,7 @@ import club.partidos.PartidoPractica;
 import club.personal.Entrenador;
 import club.persistencia.PersistenciaClubJson;
 import club.persistencia.PersistenciaException;
+import club.reportes.DatosGraficas;
 import club.tienda.Venta;
 import club.tienda.VentaTienda;
 import club.torneos.CatalogoTorneos;
@@ -195,6 +199,46 @@ public class PruebaRegresionesPersistencia {
         assertSame(registro, sesion.getRegistros().get(socio));
         assertSame(sesion.getDeporte(), Deporte.getDeportesRegistrados().get("Tenis"));
         assertSame(sesion.getInstalacion(), Instalacion.getInstalaciones().get("Cancha de prueba"));
+    }
+
+    @Test
+    void laAsistenciaConservaElEquipoConvocadoYRespetaElDiaDeCorte() {
+        Futbol deporte = new Futbol();
+        Equipo local = new Equipo("Local", Categoria.MAYORES, 10, deporte) { };
+        Equipo visitante = new Equipo("Visitante", Categoria.MAYORES, 10, deporte) { };
+        Socio jugador = crearSocio("jugador@club.co");
+        Socio rival = crearSocio("rival@club.co");
+        InscripcionEquipo ficha = new InscripcionEquipo();
+        ficha.inscribirSocio(jugador, local, Futbol.Posicion.DEFENSA, 2);
+        new InscripcionEquipo().inscribirSocio(rival, visitante, Futbol.Posicion.DEFENSA, 2);
+
+        SesionActual entrenador = new SesionActual(new Entrenador("entrenador@club.co", "clave"));
+        Instalacion cancha = new Instalacion("Cancha");
+        LocalDate lunes = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        Duration duracion = Duration.ofHours(1);
+        SesionEntrenamiento primera = entrenador.programarSesionEntrenamiento(deporte, cancha, lunes.atTime(10, 0), duracion, local);
+        entrenador.convocarEquipo(primera, visitante);
+        entrenador.registrarEntrenamiento(primera, jugador, EstadoAsistencia.TARDE, null, "");
+        entrenador.registrarEntrenamiento(primera, rival, EstadoAsistencia.FALTO, null, "");
+        SesionEntrenamiento segunda = entrenador.programarSesionEntrenamiento(deporte, cancha,
+                lunes.plusDays(1).atTime(10, 0), duracion, local);
+        entrenador.registrarEntrenamiento(segunda, jugador, EstadoAsistencia.FALTO, null, "");
+
+        local.getNomina().remove(ficha);
+        jugador.getInscripciones().remove(ficha);
+        local.liberarCupoEnEquipo();
+        new InscripcionEquipo().inscribirSocio(jugador, visitante, Futbol.Posicion.DEFENSA, 4);
+        persistencia.salvarClub();
+        persistencia.cargarClub();
+
+        Equipo localRestaurado = Equipo.getEquiposRegistrados().get("Local");
+        Equipo visitanteRestaurado = Equipo.getEquiposRegistrados().get("Visitante");
+        Socio jugadorRestaurado = (Socio) RepositorioUsuarios.buscarPorEmail(jugador.getEmail());
+        assertEquals(List.of(jugadorRestaurado), SesionEntrenamiento.getSesiones().get(0)
+                .getConvocadosPorEquipo().get(localRestaurado));
+        assertEquals(100.0, DatosGraficas.asistenciaSemanal(localRestaurado, lunes, 1).get(lunes));
+        assertEquals(50.0, DatosGraficas.asistenciaSemanal(localRestaurado, lunes.plusDays(1), 1).get(lunes));
+        assertEquals(0.0, DatosGraficas.asistenciaSemanal(visitanteRestaurado, lunes, 1).get(lunes));
     }
 
     @Test

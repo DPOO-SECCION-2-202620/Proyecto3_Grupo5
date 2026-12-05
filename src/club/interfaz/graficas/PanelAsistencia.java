@@ -40,7 +40,7 @@ class PanelAsistencia extends PanelGrafica {
     PanelAsistencia() {
         super("Asistencia a entrenamientos · Líneas",
                 "Evolución de la asistencia del equipo a los entrenamientos durante varias semanas.",
-                "Porcentaje de registros en que el jugador asistió o llegó tarde. Las semanas sin entrenamientos no se grafican.");
+                "Llegar tarde cuenta como asistencia. Las sesiones antiguas sin equipo se estiman con la nómina actual.");
         reemplazarOpciones(semanas, List.of(new Opcion<>("4 semanas", 4), new Opcion<>("8 semanas", 8),
                 new Opcion<>("12 semanas", 12), new Opcion<>("16 semanas", 16)));
         semanas.setSelectedIndex(1);
@@ -78,16 +78,15 @@ class PanelAsistencia extends PanelGrafica {
         TimeSeries asistencia = new TimeSeries("Asistencia");
         int conDatos = 0;
         for (Map.Entry<LocalDate, Double> e : serie.entrySet()) {
-            if (e.getValue() == null) continue; // una semana sin entrenamientos no es asistencia 0
             asistencia.add(new Day(aFecha(e.getKey())), e.getValue());
-            conDatos++;
+            if (e.getValue() != null) conDatos++;
         }
         TimeSeriesCollection datos = new TimeSeriesCollection();
         if (conDatos > 0) datos.addSeries(asistencia);
 
         JFreeChart grafica = ChartFactory.createTimeSeriesChart(null, null, "% de asistencia", datos, false, true, false);
         EstiloGraficas.aplicarBase(grafica, elegido == null ? null
-                : elegido.getNombre() + " · " + conDatos + " de " + serie.size() + " semanas con entrenamientos");
+                : elegido.getNombre() + " · " + conDatos + " de " + serie.size() + " semanas con registros");
         EstiloGraficas.aplicarXY(grafica);
 
         XYPlot plot = grafica.getXYPlot();
@@ -101,6 +100,7 @@ class PanelAsistencia extends PanelGrafica {
             fechas.setRange(aFecha(primera.minusDays(3)), aFecha(fecha(hasta).plusDays(3)));
         }
         if (elegido == null) plot.setNoDataMessage("Seleccione un equipo");
+        else if (conDatos == 0) plot.setNoDataMessage("Sin registros de asistencia para estos filtros");
 
         XYLineAndShapeRenderer linea = new XYLineAndShapeRenderer(true, true);
         linea.setSeriesPaint(0, EstiloGraficas.AZUL);

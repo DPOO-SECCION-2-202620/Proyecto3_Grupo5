@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,9 +28,34 @@ public class SesionEntrenamiento {
 	private LocalDateTime fechaHora;
 	private Duration duracion;
 	private List<Socio> convocados = new ArrayList<Socio>();
+	private final Map<Equipo, List<Socio>> convocadosPorEquipo = new LinkedHashMap<>();
 	private Map<Socio, RegistroEntrenamiento> registros = new HashMap<Socio, RegistroEntrenamiento>();
 
 	public SesionEntrenamiento(Entrenador entrenador, Deporte deporte, Instalacion instalacion,
+			LocalDateTime fechaHora, Duration duracion) {
+		inicializar(entrenador, deporte, instalacion, fechaHora, duracion);
+		registrarSesion();
+	}
+
+	public SesionEntrenamiento(Entrenador entrenador, Deporte deporte, Instalacion instalacion,
+			LocalDateTime fechaHora, Duration duracion, Equipo equipo) {
+		inicializar(entrenador, deporte, instalacion, fechaHora, duracion);
+		if (equipo == null || equipo.getNomina().isEmpty()) {
+			throw new IllegalArgumentException("Selecciona un equipo con jugadores");
+		}
+		agregarEquipo(equipo);
+		registrarSesion();
+	}
+
+	public SesionEntrenamiento(Entrenador entrenador, Deporte deporte, Instalacion instalacion,
+			LocalDateTime fechaHora, Duration duracion, List<Socio> socios) {
+		inicializar(entrenador, deporte, instalacion, fechaHora, duracion);
+		if (socios == null || socios.isEmpty()) throw new IllegalArgumentException("Selecciona al menos un convocado");
+		agregarSocios(socios);
+		registrarSesion();
+	}
+
+	private void inicializar(Entrenador entrenador, Deporte deporte, Instalacion instalacion,
 			LocalDateTime fechaHora, Duration duracion) {
 		validarDatos(entrenador, deporte, instalacion, fechaHora, duracion);
 		this.entrenador = entrenador;
@@ -37,6 +63,9 @@ public class SesionEntrenamiento {
 		this.instalacion = instalacion;
 		this.fechaHora = fechaHora;
 		this.duracion = duracion;
+	}
+
+	private void registrarSesion() {
 		instalacion.registrarSesion(this);
 		sesiones.add(this);
 	}
@@ -109,22 +138,51 @@ public class SesionEntrenamiento {
 		return convocados;
 	}
 
+	public Map<Equipo, List<Socio>> getConvocadosPorEquipo() {
+		return Map.copyOf(convocadosPorEquipo);
+	}
+
+	public void restaurarConvocatoriaEquipo(Equipo equipo, List<Socio> socios) {
+		validarDeporteEquipo(equipo);
+		if (convocadosPorEquipo.containsKey(equipo) || !convocados.containsAll(socios)
+				|| socios.stream().distinct().count() != socios.size()
+				|| convocadosPorEquipo.values().stream().flatMap(List::stream).anyMatch(socios::contains)) {
+			throw new IllegalArgumentException("La convocatoria del equipo no coincide con la sesión");
+		}
+		convocadosPorEquipo.put(equipo, List.copyOf(socios));
+	}
+
 	public void convocarEquipo(Usuario usuario, Equipo equipo) {
 		validarPermiso(usuario);
 		validarSesionRegistrada();
-		if (!(deporte instanceof DeporteConjunto)
-				|| !equipo.getDeporte().getClass().equals(deporte.getClass())) {
-			throw new IllegalArgumentException("El equipo pertenece a un deporte diferente");
-		}
+		agregarEquipo(equipo);
+	}
+
+	private void agregarEquipo(Equipo equipo) {
+		validarDeporteEquipo(equipo);
 		List<Socio> sociosEquipo = new ArrayList<Socio>();
 		equipo.getNomina().forEach(inscripcion -> sociosEquipo.add(inscripcion.getSocio()));
 		validarSinDuplicados(sociosEquipo);
 		convocados.addAll(sociosEquipo);
+		List<Socio> convocatoria = new ArrayList<>(convocadosPorEquipo.getOrDefault(equipo, List.of()));
+		convocatoria.addAll(sociosEquipo);
+		convocadosPorEquipo.put(equipo, List.copyOf(convocatoria));
+	}
+
+	private void validarDeporteEquipo(Equipo equipo) {
+		if (equipo == null || !(deporte instanceof DeporteConjunto)
+				|| !equipo.getDeporte().getClass().equals(deporte.getClass())) {
+			throw new IllegalArgumentException("El equipo pertenece a un deporte diferente");
+		}
 	}
 
 	public void convocarSocios(Usuario usuario, List<Socio> socios) {
 		validarPermiso(usuario);
 		validarSesionRegistrada();
+		agregarSocios(socios);
+	}
+
+	private void agregarSocios(List<Socio> socios) {
 		if (!(deporte instanceof DeporteIndividual)) {
 			throw new IllegalArgumentException("La sesión no corresponde a un deporte individual");
 		}
@@ -144,6 +202,7 @@ public class SesionEntrenamiento {
 			throw new IllegalStateException("No se puede retirar a un convocado que ya tiene asistencia registrada");
 		}
 		convocados.remove(socio);
+		convocadosPorEquipo.replaceAll((equipo, jugadores) -> jugadores.stream().filter(jugador -> jugador != socio).toList());
 	}
 
 	public RegistroEntrenamiento registrarEntrenamiento(Usuario usuario, Socio socio,

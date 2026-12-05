@@ -197,23 +197,26 @@ public final class DatosGraficas {
 
     // ------------------------------------------------------------------ Líneas: asistencia semanal
 
-    /**
-     * Porcentaje de asistencia (asistió o llegó tarde) de los jugadores del equipo a los entrenamientos
-     * de su deporte, semana a semana. La llave es el lunes de cada semana; las semanas sin registros quedan en null.
-     */
+    /** Asistencia de los convocados del equipo por semana, hasta la fecha indicada inclusive. */
     public static Map<LocalDate, Double> asistenciaSemanal(Equipo equipo, LocalDate hasta, int semanas) {
         Map<LocalDate, Double> serie = new LinkedHashMap<>();
         if (equipo == null || hasta == null || semanas <= 0) return serie;
-        List<Socio> jugadores = nomina(equipo);
+        List<Socio> nominaActual = nomina(equipo);
         LocalDate ultimoLunes = hasta.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         for (int i = semanas - 1; i >= 0; i--) {
             LocalDate lunes = ultimoLunes.minusWeeks(i);
             int registros = 0, presentes = 0;
             for (SesionEntrenamiento sesion : SesionEntrenamiento.getSesiones()) {
                 LocalDate dia = sesion.getFechaHora().toLocalDate();
-                if (sesion.getDeporte() != equipo.getDeporte() || dia.isBefore(lunes) || !dia.isBefore(lunes.plusWeeks(1))) continue;
+                if (sesion.getDeporte() != equipo.getDeporte() || dia.isBefore(lunes)
+                        || !dia.isBefore(lunes.plusWeeks(1)) || dia.isAfter(hasta)) continue;
+                Map<Equipo, List<Socio>> convocatoria = sesion.getConvocadosPorEquipo();
+                List<Socio> jugadores = convocatoria.getOrDefault(equipo, List.of());
                 for (RegistroEntrenamiento registro : sesion.getRegistros().values()) {
-                    if (!jugadores.contains(registro.getSocio())) continue;
+                    Socio socio = registro.getSocio();
+                    // Los convocados sin equipo asociado provienen de sesiones guardadas con el formato anterior.
+                    boolean sinEquipoAsociado = convocatoria.values().stream().noneMatch(lista -> lista.contains(socio));
+                    if (!jugadores.contains(socio) && !(sinEquipoAsociado && nominaActual.contains(socio))) continue;
                     registros++;
                     if (registro.getEstado() != EstadoAsistencia.FALTO) presentes++;
                 }
