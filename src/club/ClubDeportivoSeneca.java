@@ -11,6 +11,7 @@ import club.consola.ConsolaEmpleado;
 import club.consola.ConsolaInicioSesion;
 import club.consola.ConsolaSocio;
 import club.consola.EntradaConsola;
+import club.interfaz.AplicacionSwing;
 import club.persistencia.CentralPersistencia;
 import club.persistencia.IPersistenciaClub;
 import club.persistencia.PersistenciaException;
@@ -82,6 +83,10 @@ public class ClubDeportivoSeneca implements AutoCloseable {
 	}
 
 	public static void main(String[] args) {
+		if (args.length != 1 || !"--consola".equals(args[0])) {
+			AplicacionSwing.main(args);
+			return;
+		}
 		try (ClubDeportivoSeneca club = new ClubDeportivoSeneca()) {
 			club.ejecutar(new Scanner(System.in), System.out);
 		} catch (PersistenciaException e) {

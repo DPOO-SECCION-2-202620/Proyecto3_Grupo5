@@ -26,9 +26,9 @@ import club.interfaz.comercial.PanelCompras;
 import club.interfaz.comercial.PanelGestionComercial;
 import club.interfaz.deportes.PanelDeportesSocio;
 import club.interfaz.entrenamiento.PanelDeportesEntrenador;
-import club.interfaz.graficas.PanelGraficas;
 import club.interfaz.personal.PanelMisTurnos;
 import club.interfaz.personal.PanelTurnosAdmin;
+import club.interfaz.reportes.PanelReportesClub;
 import club.interfaz.torneos.PanelTorneos;
 import club.personal.Empleado;
 import club.personal.Entrenador;
@@ -114,13 +114,13 @@ final class VentanaPrincipal extends JFrame {
     private JTabbedPane menu(Usuario usuario) {
         JTabbedPane menu = new JTabbedPane();
         if (usuario instanceof Administrador) {
-            PanelGraficas graficas = new PanelGraficas();
-            menu.addTab("Reportes del club", graficas);
+            PanelReportesClub reportes = new PanelReportesClub(sesion);
+            menu.addTab("Reportes del club", reportes);
             menu.addTab("Administración deportiva", new PanelAdministracionDeportiva(sesion));
             menu.addTab("Personal y turnos", new PanelTurnosAdmin(sesion));
             menu.addTab("Gestión comercial", new PanelGestionComercial(sesion, club.getGestorTienda()));
             menu.addChangeListener(e -> {
-                if (menu.getSelectedComponent() == graficas) graficas.refrescar();
+                if (menu.getSelectedComponent() == reportes) reportes.refrescar();
             });
         } else {
             if (usuario instanceof Socio) menu.addTab("Deportes", new PanelDeportesSocio(sesion));
