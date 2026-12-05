@@ -6,20 +6,40 @@ import javax.swing.SwingUtilities;
 import club.ClubDeportivoSeneca;
 import club.persistencia.PersistenciaException;
 
-public final class AplicacionSwing {
+public final class AplicacionSwing
+{
 
-    private AplicacionSwing() { }
+    private AplicacionSwing()
+    {
+    }
 
-    public static void main(String[] args) {
+    public static void main(String[] args)
+    {
         ClubDeportivoSeneca club;
-        try {
+        try
+        {
             club = new ClubDeportivoSeneca();
-        } catch (PersistenciaException error) {
-            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(null, error.getMessage(),
-                    "No se pudo abrir el club", JOptionPane.ERROR_MESSAGE));
+        } catch (PersistenciaException error)
+        {
+            SwingUtilities.invokeLater(new Runnable()
+            {
+                @Override
+                public void run()
+                {
+                    JOptionPane.showMessageDialog(null, error.getMessage(), "No se pudo abrir el club",
+                            JOptionPane.ERROR_MESSAGE);
+                }
+            });
             return;
         }
 
-        SwingUtilities.invokeLater(() -> new VentanaPrincipal(club).setVisible(true));
+        SwingUtilities.invokeLater(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                new VentanaPrincipal(club).setVisible(true);
+            }
+        });
     }
 }

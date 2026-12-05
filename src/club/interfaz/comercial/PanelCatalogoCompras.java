@@ -1,6 +1,9 @@
 package club.interfaz.comercial;
 
 import java.awt.BorderLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,48 +31,92 @@ import club.tienda.ProductoCafeteria;
 import club.tienda.Snack;
 import club.tienda.Venta;
 
-final class PanelCatalogoCompras extends JPanel {
+final class PanelCatalogoCompras extends JPanel implements ActionListener
+{
+
+    private static final String AGREGAR = "agregar";
+    private static final String CAMBIAR = "cambiar";
+    private static final String QUITAR = "quitar";
+    private static final String COMPRAR = "comprar";
 
     private final SesionActual sesion;
     private final GestorTienda gestor;
     private final RubroVenta rubro;
     private final Map<Producto, Integer> cantidades = new LinkedHashMap<>();
-    private final Selector<String> tipo = new Selector<>(List.of("Todos", "Bebidas", "Snacks"), valor -> valor);
+    private final Selector<String> tipo = new Selector<String>(List.of("Todos", "Bebidas", "Snacks"));
     private final TablaDeportiva<Producto> catalogo;
-    private final TablaDeportiva<DetalleVenta> carrito = new TablaDeportiva<>(d -> new Object[] {
-            d.getProducto().getNombre(), PresentacionComercial.dinero(d.getPrecioUnitario()), d.getCantidad(),
-            PresentacionComercial.dinero(d.getSubtotal())
-    }, "Producto en el carrito", "Precio unitario", "Cantidad", "Subtotal");
+    private final TablaDeportiva<DetalleVenta> carrito = new TablaDeportiva<DetalleVenta>("Producto en el carrito",
+            "Precio unitario", "Cantidad", "Subtotal")
+    {
+        @Override
+        protected Object[] crearFila(DetalleVenta detalle)
+        {
+            return new Object[] { detalle.getProducto().getNombre(),
+                    PresentacionComercial.dinero(detalle.getPrecioUnitario()), detalle.getCantidad(),
+                    PresentacionComercial.dinero(detalle.getSubtotal()) };
+        }
+    };
     private final JLabel subtotal = new JLabel();
     private final JButton agregar;
     private final JButton cambiar;
     private final JButton quitar;
     private final JButton revisar;
 
-    PanelCatalogoCompras(SesionActual sesion, GestorTienda gestor, RubroVenta rubro) {
+    PanelCatalogoCompras(SesionActual sesion, GestorTienda gestor, RubroVenta rubro)
+    {
         super(new BorderLayout());
         this.sesion = sesion;
         this.gestor = gestor;
         this.rubro = rubro;
-        if (rubro == RubroVenta.TIENDA) {
-            catalogo = new TablaDeportiva<>(p -> new Object[] { p.getNombre(), ((Articulo) p).getCategoria(),
-                    PresentacionComercial.dinero(p.getPrecio()), gestor.consultarInventario((Articulo) p)
-            }, "Artículo", "Categoría", "Precio unitario", "Existencias");
-        } else {
-            catalogo = new TablaDeportiva<>(p -> new Object[] { p.getNombre(), PresentacionComercial.tipo(p),
-                    PresentacionComercial.dinero(p.getPrecio()), PresentacionComercial.alergenos(p)
-            }, "Producto", "Tipo", "Precio unitario", "Alérgenos");
+        if (rubro == RubroVenta.TIENDA)
+        {
+            catalogo = new TablaDeportiva<Producto>("Artículo", "Categoría", "Precio unitario", "Existencias")
+            {
+                @Override
+                protected Object[] crearFila(Producto elemento)
+                {
+                    return new Object[] { elemento.getNombre(), ((Articulo) elemento).getCategoria(),
+                            PresentacionComercial.dinero(elemento.getPrecio()),
+                            gestor.consultarInventario((Articulo) elemento) };
+                }
+            };
+        } else
+        {
+            catalogo = new TablaDeportiva<Producto>("Producto", "Tipo", "Precio unitario", "Alérgenos")
+            {
+                @Override
+                protected Object[] crearFila(Producto elemento)
+                {
+                    return new Object[] { elemento.getNombre(), PresentacionComercial.tipo(elemento),
+                            PresentacionComercial.dinero(elemento.getPrecio()),
+                            PresentacionComercial.alergenos(elemento) };
+                }
+            };
             catalogo.control(new JLabel("Tipo de producto"));
             catalogo.control(tipo);
-            tipo.addActionListener(e -> actualizarCatalogo());
+            tipo.addActionListener(this);
         }
-        agregar = catalogo.accion("Agregar al carrito", this::agregar);
-        cambiar = carrito.accion("Cambiar cantidad", this::cambiar);
-        quitar = carrito.accion("Quitar del carrito", this::quitar);
-        revisar = carrito.accion("Revisar compra", this::comprar);
+        agregar = catalogo.accion("Agregar al carrito", AGREGAR, this);
+        cambiar = carrito.accion("Cambiar cantidad", CAMBIAR, this);
+        quitar = carrito.accion("Quitar del carrito", QUITAR, this);
+        revisar = carrito.accion("Revisar compra", COMPRAR, this);
         carrito.control(subtotal);
-        catalogo.alSeleccionar(this::actualizarAcciones);
-        carrito.alSeleccionar(this::actualizarAcciones);
+        catalogo.alSeleccionar(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                PanelCatalogoCompras.this.actualizarAcciones();
+            }
+        });
+        carrito.alSeleccionar(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                PanelCatalogoCompras.this.actualizarAcciones();
+            }
+        });
 
         JSplitPane vistas = new JSplitPane(JSplitPane.VERTICAL_SPLIT, catalogo, carrito);
         vistas.setResizeWeight(0.54);
@@ -78,34 +125,45 @@ final class PanelCatalogoCompras extends JPanel {
         actualizarCarrito();
     }
 
-    private void actualizarCatalogo() {
-        catalogo.cargar(gestor.getProductos().stream().filter(this::corresponde)
-                .sorted(Comparator.comparing(Producto::getNombre)).toList());
+    private void actualizarCatalogo()
+    {
+        catalogo.cargar(productosVisibles());
         actualizarAcciones();
     }
 
-    private boolean corresponde(Producto producto) {
-        if (rubro == RubroVenta.TIENDA) return producto instanceof Articulo;
-        if (!(producto instanceof ProductoCafeteria)) return false;
-        return switch (tipo.valor()) {
-            case "Bebidas" -> producto instanceof Bebida;
-            case "Snacks" -> producto instanceof Snack;
-            default -> true;
-        };
+    private boolean corresponde(Producto producto)
+    {
+        if (rubro == RubroVenta.TIENDA)
+            return producto instanceof Articulo;
+        if (!(producto instanceof ProductoCafeteria))
+            return false;
+        if ("Bebidas".equals(tipo.valor()))
+            return producto instanceof Bebida;
+        if ("Snacks".equals(tipo.valor()))
+            return producto instanceof Snack;
+        return true;
     }
 
-    private void actualizarCarrito() {
+    private void actualizarCarrito()
+    {
         List<DetalleVenta> detalles = detalles();
         carrito.cargar(detalles);
-        subtotal.setText("Subtotal · " + PresentacionComercial.dinero(detalles.stream().mapToDouble(DetalleVenta::getSubtotal).sum()));
+        subtotal.setText("Subtotal · " + PresentacionComercial.dinero(calcularSubtotal(detalles)));
         actualizarAcciones();
     }
 
-    private List<DetalleVenta> detalles() {
-        return cantidades.entrySet().stream().map(e -> new DetalleVenta(e.getValue(), e.getKey())).toList();
+    private List<DetalleVenta> detalles()
+    {
+        List<DetalleVenta> resultado = new ArrayList<>();
+        for (Map.Entry<Producto, Integer> entry : cantidades.entrySet())
+        {
+            resultado.add(new DetalleVenta(entry.getValue(), entry.getKey()));
+        }
+        return resultado;
     }
 
-    private void actualizarAcciones() {
+    private void actualizarAcciones()
+    {
         Producto producto = catalogo.seleccion();
         agregar.setEnabled(producto != null && disponibles(producto) > cantidades.getOrDefault(producto, 0));
         DetalleVenta linea = carrito.seleccion();
@@ -114,56 +172,136 @@ final class PanelCatalogoCompras extends JPanel {
         revisar.setEnabled(!cantidades.isEmpty());
     }
 
-    private int disponibles(Producto producto) {
-        return producto instanceof Articulo articulo ? gestor.consultarInventario(articulo) : Integer.MAX_VALUE;
+    private int disponibles(Producto producto)
+    {
+        return producto instanceof Articulo ? gestor.consultarInventario(((Articulo) producto))
+                : Integer.MAX_VALUE;
     }
 
-    private void agregar() {
+    private void agregar()
+    {
         Producto producto = catalogo.seleccion();
         int enCarrito = cantidades.getOrDefault(producto, 0);
         int disponibles = disponibles(producto) - enCarrito;
-        if (disponibles <= 0) return;
+        if (disponibles <= 0)
+            return;
         editarCantidad(producto, "Agregar al carrito", 1, disponibles, enCarrito);
     }
 
-    private void cambiar() {
+    private void cambiar()
+    {
         DetalleVenta linea = carrito.seleccion();
         int disponibles = disponibles(linea.getProducto());
-        if (disponibles <= 0) return;
-        editarCantidad(linea.getProducto(), "Cambiar cantidad", Math.min(linea.getCantidad(), disponibles), disponibles, 0);
+        if (disponibles <= 0)
+            return;
+        editarCantidad(linea.getProducto(), "Cambiar cantidad", Math.min(linea.getCantidad(), disponibles),
+                disponibles, 0);
     }
 
-    private void editarCantidad(Producto producto, String titulo, int inicial, int maximo, int yaAgregado) {
+    private void editarCantidad(Producto producto, String titulo, int inicial, int maximo, int yaAgregado)
+    {
         FormularioDeportivo formulario = new FormularioDeportivo();
         formulario.agregar("Producto", new JLabel(producto.getNombre()));
         formulario.agregar("Precio unitario", new JLabel(PresentacionComercial.dinero(producto.getPrecio())));
-        if (!producto.getDescripcion().isBlank()) {
+        if (!producto.getDescripcion().isBlank())
+        {
             JTextArea descripcion = new JTextArea(producto.getDescripcion(), 2, 26);
             descripcion.setEditable(false);
             descripcion.setLineWrap(true);
             descripcion.setWrapStyleWord(true);
             formulario.agregar("Descripción", descripcion);
         }
-        if (producto instanceof Articulo) formulario.agregar("Unidades disponibles", new JLabel(String.valueOf(maximo)));
-        else formulario.agregar("Alérgenos", new JLabel(PresentacionComercial.alergenos(producto)));
+        if (producto instanceof Articulo)
+            formulario.agregar("Unidades disponibles", new JLabel(String.valueOf(maximo)));
+        else
+            formulario.agregar("Alérgenos", new JLabel(PresentacionComercial.alergenos(producto)));
         JSpinner cantidad = FormularioDeportivo.entero(inicial, 1, maximo);
         formulario.agregar("Cantidad", cantidad);
-        if (formulario.confirmar(this, titulo,
-                () -> cantidades.put(producto, yaAgregado + FormularioDeportivo.valorEntero(cantidad)))) actualizarCarrito();
+        while (formulario.aceptar(this, titulo))
+        {
+            try
+            {
+                cantidades.put(producto, yaAgregado + FormularioDeportivo.valorEntero(cantidad));
+            } catch (IllegalArgumentException | IllegalStateException error)
+            {
+                formulario.mostrarError(this, error);
+                continue;
+            }
+            actualizarCarrito();
+            break;
+        }
     }
 
-    private void quitar() {
+    private void quitar()
+    {
         cantidades.remove(carrito.seleccion().getProducto());
         actualizarCarrito();
     }
 
-    private void comprar() {
+    private void comprar()
+    {
         Venta venta = new DialogoConfirmarCompra(sesion, gestor, rubro).confirmar(this, detalles());
-        if (venta == null) return;
+        if (venta == null)
+            return;
         cantidades.clear();
         actualizarCatalogo();
         actualizarCarrito();
         JOptionPane.showMessageDialog(this, "Total · " + PresentacionComercial.dinero(venta.getTotal())
-                + "\nPuntos ganados · " + venta.getPuntosGanados(), "Compra registrada", JOptionPane.INFORMATION_MESSAGE);
+                + "\nPuntos ganados · " + venta.getPuntosGanados(), "Compra registrada",
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private List<Producto> productosVisibles()
+    {
+        List<Producto> resultado = new ArrayList<>();
+        for (Producto producto : gestor.getProductos())
+        {
+            if (!corresponde(producto))
+                continue;
+            resultado.add(producto);
+        }
+        resultado.sort(new Comparator<Producto>()
+        {
+            @Override
+            public int compare(Producto primero, Producto segundo)
+            {
+                return primero.getNombre().compareTo(segundo.getNombre());
+            }
+        });
+        return resultado;
+    }
+
+    private double calcularSubtotal(List<DetalleVenta> detalles)
+    {
+        java.util.DoubleSummaryStatistics totales = new java.util.DoubleSummaryStatistics();
+        for (DetalleVenta detalleVenta : detalles)
+        {
+            totales.accept(detalleVenta.getSubtotal());
+        }
+        return totales.getSum();
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent evento)
+    {
+        if (evento.getSource() == tipo)
+        {
+            actualizarCatalogo();
+            return;
+        }
+        String comando = evento.getActionCommand();
+        if (AGREGAR.equals(comando))
+        {
+            agregar();
+        } else if (CAMBIAR.equals(comando))
+        {
+            cambiar();
+        } else if (QUITAR.equals(comando))
+        {
+            quitar();
+        } else if (COMPRAR.equals(comando))
+        {
+            comprar();
+        }
     }
 }

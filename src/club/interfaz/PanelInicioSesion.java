@@ -5,8 +5,9 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.util.Arrays;
-import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -19,14 +20,18 @@ import javax.swing.SwingUtilities;
 import club.acceso.Autenticador;
 import club.acceso.SesionActual;
 
-final class PanelInicioSesion extends JPanel {
+final class PanelInicioSesion extends JPanel implements ActionListener
+{
+    private final Autenticador autenticador;
+    private final VentanaPrincipal ventana;
 
     private final JTextField correo = new JTextField(26);
     private final JPasswordField contrasenia = new JPasswordField(26);
     private final JLabel mensaje = new JLabel(" ");
     private final JButton entrar = new JButton("Entrar");
 
-    PanelInicioSesion(Autenticador autenticador, Consumer<SesionActual> alEntrar) {
+    PanelInicioSesion(Autenticador autenticador, VentanaPrincipal ventana)
+    {
         super(new GridBagLayout());
 
         JLabel titulo = new JLabel("Iniciar sesión");
@@ -54,40 +59,64 @@ final class PanelInicioSesion extends JPanel {
         formulario.add(acciones, BorderLayout.SOUTH);
         add(formulario);
 
-        entrar.addActionListener(e -> autenticar(autenticador, alEntrar));
+        this.autenticador = autenticador;
+        this.ventana = ventana;
+        entrar.addActionListener(this);
     }
 
-    private void autenticar(Autenticador autenticador, Consumer<SesionActual> alEntrar) {
+    @Override
+    public void actionPerformed(ActionEvent evento)
+    {
+        autenticar();
+    }
+
+    private void autenticar()
+    {
         String email = correo.getText().strip();
         char[] clave = contrasenia.getPassword();
         SesionActual sesion;
-        try {
-            if (email.isEmpty() || clave.length == 0) {
+        try
+        {
+            if (email.isEmpty() || clave.length == 0)
+            {
                 mensaje.setText("Ingresa tu correo y contraseña.");
-                if (email.isEmpty()) correo.requestFocusInWindow();
-                else contrasenia.requestFocusInWindow();
+                if (email.isEmpty())
+                    correo.requestFocusInWindow();
+                else
+                    contrasenia.requestFocusInWindow();
                 return;
             }
             sesion = autenticador.autenticar(email, new String(clave));
-        } catch (IllegalArgumentException | IllegalStateException error) {
+        } catch (IllegalArgumentException | IllegalStateException error)
+        {
             mensaje.setText("Credenciales inválidas o cuenta inactiva.");
             contrasenia.requestFocusInWindow();
             return;
-        } finally {
+        } finally
+        {
             Arrays.fill(clave, '\0');
             contrasenia.setText("");
         }
-        alEntrar.accept(sesion);
+        ventana.mostrarSesion(sesion);
     }
 
-    JButton getBotonEntrar() {
+    JButton getBotonEntrar()
+    {
         return entrar;
     }
 
-    void preparar() {
+    void preparar()
+    {
         correo.setText("");
         contrasenia.setText("");
         mensaje.setText(" ");
-        SwingUtilities.invokeLater(correo::requestFocusInWindow);
+        SwingUtilities.invokeLater(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                correo.requestFocusInWindow();
+            }
+        });
     }
 }

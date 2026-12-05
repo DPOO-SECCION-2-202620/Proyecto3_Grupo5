@@ -2,6 +2,8 @@ package club.interfaz.comercial;
 
 import java.awt.BorderLayout;
 import java.awt.Font;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.time.LocalDate;
 import java.util.Arrays;
 
@@ -18,17 +20,34 @@ import club.reportes.PeriodoReporte;
 import club.reportes.RubroVenta;
 import club.tienda.GestorTienda;
 
-final class PanelReporteVentas extends JPanel {
+final class PanelReporteVentas extends JPanel implements ActionListener
+{
 
     private final SesionActual sesion;
     private final GestorTienda gestor;
-    private final Selector<RubroVenta> rubro = new Selector<>(Arrays.asList(RubroVenta.values()), PresentacionComercial::rubro);
-    private final Selector<PeriodoReporte> periodo = new Selector<>(Arrays.asList(PeriodoReporte.values()), PanelReporteVentas::nombrePeriodo);
+    private final Selector<RubroVenta> rubro = new Selector<RubroVenta>(Arrays.asList(RubroVenta.values()))
+    {
+        @Override
+        protected String describir(RubroVenta elemento)
+        {
+            return PresentacionComercial.rubro(elemento);
+        }
+    };
+    private final Selector<PeriodoReporte> periodo = new Selector<PeriodoReporte>(
+            Arrays.asList(PeriodoReporte.values()))
+    {
+        @Override
+        protected String describir(PeriodoReporte elemento)
+        {
+            return PanelReporteVentas.nombrePeriodo(elemento);
+        }
+    };
     private final JTextField fecha = new JTextField(LocalDate.now().toString(), 12);
     private final JLabel alcance = new JLabel();
     private final JLabel total = new JLabel();
 
-    PanelReporteVentas(SesionActual sesion, GestorTienda gestor) {
+    PanelReporteVentas(SesionActual sesion, GestorTienda gestor)
+    {
         super(new BorderLayout(0, 22));
         this.sesion = sesion;
         this.gestor = gestor;
@@ -39,10 +58,17 @@ final class PanelReporteVentas extends JPanel {
         filtros.agregar("Periodo", periodo);
         filtros.agregar("Fecha de referencia (AAAA-MM-DD)", fecha);
         JButton consultar = new JButton("Consultar ventas");
-        consultar.addActionListener(e -> refrescar());
-        fecha.addActionListener(e -> refrescar());
-        rubro.addActionListener(e -> refrescar());
-        periodo.addActionListener(e -> refrescar());
+        consultar.addActionListener(new ActionListener()
+        {
+            @Override
+            public void actionPerformed(ActionEvent e)
+            {
+                refrescar();
+            }
+        });
+        fecha.addActionListener(this);
+        rubro.addActionListener(this);
+        periodo.addActionListener(this);
         filtros.agregar("", consultar);
         add(filtros, BorderLayout.NORTH);
 
@@ -56,24 +82,38 @@ final class PanelReporteVentas extends JPanel {
         refrescar();
     }
 
-    void refrescar() {
-        try {
+    void refrescar()
+    {
+        try
+        {
             LocalDate referencia = FormularioDeportivo.fecha(fecha);
             double ventas = sesion.consolidarVentas(gestor, rubro.valor(), periodo.valor(), referencia);
             alcance.setText(PresentacionComercial.rubro(rubro.valor()) + " · " + nombrePeriodo(periodo.valor())
                     + " · Referencia " + referencia);
             total.setText("Total de ventas · " + PresentacionComercial.dinero(ventas));
-        } catch (IllegalArgumentException | IllegalStateException error) {
+        } catch (IllegalArgumentException | IllegalStateException error)
+        {
             alcance.setText(error.getMessage());
             total.setText("");
         }
     }
 
-    private static String nombrePeriodo(PeriodoReporte periodo) {
-        return switch (periodo) {
-            case DIARIO -> "Diario";
-            case SEMANAL -> "Semanal";
-            case MENSUAL -> "Mensual";
-        };
+    private static String nombrePeriodo(PeriodoReporte periodo)
+    {
+        if (periodo == PeriodoReporte.DIARIO)
+            return "Diario";
+        if (periodo == PeriodoReporte.SEMANAL)
+            return "Semanal";
+        return "Mensual";
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent evento)
+    {
+        if (evento.getSource() == fecha || evento.getSource() == rubro || evento.getSource() == periodo)
+        {
+            refrescar();
+            return;
+        }
     }
 }

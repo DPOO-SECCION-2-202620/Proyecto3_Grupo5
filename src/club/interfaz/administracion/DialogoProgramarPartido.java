@@ -1,11 +1,15 @@
 package club.interfaz.administracion;
 
 import java.awt.Component;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.function.BiPredicate;
 
+import club.acceso.SesionActual;
+import club.competencias.Competencia;
 import club.deportes.Equipo;
 import club.interfaz.deportes.FormularioDeportivo;
 import club.interfaz.deportes.FormularioDeportivo.FechaHora;
@@ -14,43 +18,149 @@ import club.personal.Entrenador;
 import club.usuarios.RepositorioUsuarios;
 import club.usuarios.Usuario;
 
-final class DialogoProgramarPartido {
+final class DialogoProgramarPartido
+{
 
-    @FunctionalInterface
-    interface Programacion {
-        void guardar(Equipo local, Equipo visitante, LocalDateTime fecha, Entrenador entrenador);
+    private DialogoProgramarPartido()
+    {
     }
 
-    private DialogoProgramarPartido() { }
-
-    static boolean mostrar(Component padre, String titulo, List<Equipo> equipos,
-            BiPredicate<Equipo, Equipo> compatibles, Programacion programacion) {
-        List<Equipo> activos = equipos.stream().filter(Equipo::isActivo).sorted(Comparator.comparing(Equipo::getNombre)).toList();
-        List<Entrenador> entrenadores = RepositorioUsuarios.getRepositorioUsuarios().values().stream()
-                .filter(Usuario::isActivo).filter(Entrenador.class::isInstance).map(Entrenador.class::cast)
-                .sorted(Comparator.comparing(Usuario::getEmail)).toList();
-        Selector<Equipo> local = new Selector<>(activos, DialogoProgramarPartido::describirEquipo);
-        Selector<Equipo> visitante = new Selector<>(List.of(), DialogoProgramarPartido::describirEquipo);
-        Selector<Entrenador> entrenador = new Selector<>(entrenadores, Usuario::getEmail);
-        Runnable filtrar = () -> {
-            Equipo elegido = local.valor();
-            visitante.cargar(elegido == null ? List.of() : activos.stream()
-                    .filter(e -> e != elegido && compatibles.test(elegido, e)).toList());
+    static boolean mostrar(Component padre, String titulo, List<Equipo> equipos, SesionActual sesion,
+            Competencia competencia)
+    {
+        List<Equipo> activos = equiposActivos(equipos);
+        List<Entrenador> entrenadores = entrenadoresActivos();
+        Selector<Equipo> local = new Selector<Equipo>(activos)
+        {
+            @Override
+            protected String describir(Equipo elemento)
+            {
+                return DialogoProgramarPartido.describirEquipo(elemento);
+            }
         };
-        local.addActionListener(e -> filtrar.run());
-        filtrar.run();
+        Selector<Equipo> visitante = new Selector<Equipo>(List.of())
+        {
+            @Override
+            protected String describir(Equipo elemento)
+            {
+                return DialogoProgramarPartido.describirEquipo(elemento);
+            }
+        };
+        Selector<Entrenador> entrenador = new Selector<Entrenador>(entrenadores)
+        {
+            @Override
+            protected String describir(Entrenador elemento)
+            {
+                return elemento.getEmail();
+            }
+        };
+        class FiltrarListener implements ActionListener
+        {
+            public void filtrar()
+            {
+                Equipo elegido = local.valor();
+                visitante.cargar(
+                        elegido == null ? List.of() : visitantesCompatibles(activos, elegido, competencia));
+            }
+
+            @Override
+            public void actionPerformed(ActionEvent evento)
+            {
+                filtrar();
+            }
+        }
+        FiltrarListener alFiltrar = new FiltrarListener();
+        local.addActionListener(alFiltrar);
+        alFiltrar.filtrar();
 
         FormularioDeportivo formulario = new FormularioDeportivo();
         formulario.agregar("Equipo local", local);
         formulario.agregar("Equipo visitante", visitante);
         formulario.agregar("Entrenador responsable", entrenador);
         FechaHora inicio = formulario.agregarFechaHora("Partido", LocalDateTime.now().plusHours(1).withMinute(0));
-        return formulario.confirmar(padre, titulo, () -> programacion.guardar(
-                local.requerido("Selecciona el equipo local."), visitante.requerido("No hay un equipo visitante compatible."),
-                inicio.valor(), entrenador.requerido("Selecciona al entrenador responsable.")));
+        while (formulario.aceptar(padre, titulo))
+        {
+            try
+            {
+                Equipo primero = local.requerido("Selecciona el equipo local.");
+                Equipo segundo = visitante.requerido("No hay un equipo visitante compatible.");
+                LocalDateTime fecha = inicio.valor();
+                Entrenador responsable = entrenador.requerido("Selecciona al entrenador responsable.");
+                if (competencia == null)
+                    sesion.programarPartidoInterno(primero, segundo, fecha, responsable);
+                else
+                    sesion.programarPartidoCompetencia(competencia, primero, segundo, fecha, responsable);
+            } catch (IllegalArgumentException | IllegalStateException error)
+            {
+                formulario.mostrarError(padre, error);
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
-    private static String describirEquipo(Equipo equipo) {
+    private static String describirEquipo(Equipo equipo)
+    {
         return equipo.getNombre() + " · " + equipo.getDeporte().getNombre() + " · " + equipo.getCategoria();
+    }
+
+    private static List<Entrenador> entrenadoresActivos()
+    {
+        List<Entrenador> resultado = new ArrayList<>();
+        for (Usuario usuario : RepositorioUsuarios.getRepositorioUsuarios().values())
+        {
+            if (!usuario.isActivo())
+                continue;
+            if (usuario instanceof Entrenador)
+            {
+                resultado.add((Entrenador) usuario);
+            }
+        }
+        resultado.sort(new Comparator<Entrenador>()
+        {
+            @Override
+            public int compare(Entrenador primero, Entrenador segundo)
+            {
+                return primero.getEmail().compareTo(segundo.getEmail());
+            }
+        });
+        return resultado;
+    }
+
+    private static List<Equipo> equiposActivos(List<Equipo> equipos)
+    {
+        List<Equipo> resultado = new ArrayList<>();
+        for (Equipo equipo : equipos)
+        {
+            if (!equipo.isActivo())
+                continue;
+            resultado.add(equipo);
+        }
+        resultado.sort(new Comparator<Equipo>()
+        {
+            @Override
+            public int compare(Equipo primero, Equipo segundo)
+            {
+                return primero.getNombre().compareTo(segundo.getNombre());
+            }
+        });
+        return resultado;
+    }
+
+    private static List<Equipo> visitantesCompatibles(List<Equipo> activos, Equipo elegido,
+            Competencia competencia)
+    {
+        List<Equipo> resultado = new ArrayList<>();
+        for (Equipo equipo : activos)
+        {
+            if (equipo == elegido)
+                continue;
+            if (competencia == null && (equipo.getDeporte() != elegido.getDeporte()
+                    || equipo.getCategoria() != elegido.getCategoria()))
+                continue;
+            resultado.add(equipo);
+        }
+        return resultado;
     }
 }

@@ -1,6 +1,7 @@
 package club.interfaz.torneos;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -14,36 +15,68 @@ import club.torneos.PersonaExterna;
 import club.torneos.UnidadParticipacion;
 import club.usuarios.Usuario;
 
-final class PresentacionTorneo {
+final class PresentacionTorneo
+{
 
-    private PresentacionTorneo() { }
-
-    static String estado(EstadoTorneo estado) {
-        return switch (estado) {
-            case PENDIENTE -> "Pendiente";
-            case EN_CURSO -> "En curso";
-            case FINALIZADO -> "Finalizado";
-        };
+    private PresentacionTorneo()
+    {
     }
 
-    static String participante(UnidadParticipacion unidad) {
-        return String.join(" / ", unidad.getIntegrantes().stream().map(PresentacionTorneo::integrante).toList());
+    static String estado(EstadoTorneo estado)
+    {
+        if (estado == EstadoTorneo.PENDIENTE)
+            return "Pendiente";
+        if (estado == EstadoTorneo.EN_CURSO)
+            return "En curso";
+        return "Finalizado";
     }
 
-    private static String integrante(Object integrante) {
-        if (integrante instanceof Usuario usuario) return usuario.getEmail();
-        if (integrante instanceof Equipo equipo) return equipo.getNombre();
-        if (integrante instanceof PersonaExterna externa) return externa.getNombre() + " (externo)";
+    static String participante(UnidadParticipacion unidad)
+    {
+        return String.join(" / ", nombresIntegrantes(unidad));
+    }
+
+    private static String integrante(Object integrante)
+    {
+        if (integrante instanceof Usuario)
+            return ((Usuario) integrante).getEmail();
+        if (integrante instanceof Equipo)
+            return ((Equipo) integrante).getNombre();
+        if (integrante instanceof PersonaExterna)
+            return ((PersonaExterna) integrante).getNombre() + " (externo)";
         return "Participante";
     }
 
-    static String tarifa(double valor) {
+    static String tarifa(double valor)
+    {
         return NumberFormat.getCurrencyInstance(Locale.forLanguageTag("es-CO")).format(valor);
     }
 
-    static List<String> categorias(Deporte deporte) {
-        if (deporte == null) return List.of();
+    static List<String> categorias(Deporte deporte)
+    {
+        if (deporte == null)
+            return List.of();
         Enum<?>[] opciones = deporte instanceof DeporteIndividual ? Nivel.values() : Categoria.values();
-        return java.util.Arrays.stream(opciones).map(Enum::name).toList();
+        return nombresOpciones(opciones);
+    }
+
+    private static List<String> nombresIntegrantes(UnidadParticipacion unidad)
+    {
+        List<String> resultado = new ArrayList<>();
+        for (Object object : unidad.getIntegrantes())
+        {
+            resultado.add(PresentacionTorneo.integrante(object));
+        }
+        return resultado;
+    }
+
+    private static List<String> nombresOpciones(Enum<?>[] opciones)
+    {
+        List<String> resultado = new ArrayList<>();
+        for (Enum<?> opcion : opciones)
+        {
+            resultado.add(opcion.name());
+        }
+        return resultado;
     }
 }
