@@ -14,6 +14,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import club.Inscripciones.InscripcionAcademia;
+import club.deportes.Categoria;
+import club.deportes.Equipo;
+import club.deportes.Futbol;
 import club.deportes.Tenis;
 import club.persistencia.PersistenciaClubJson;
 import club.persistencia.PersistenciaException;
@@ -38,6 +41,22 @@ public class PruebaIntegridadPersistencia {
     void preparar() {
         persistencia = new PersistenciaClubJson(raiz);
         persistencia.cargarClub();
+    }
+
+    @Test
+    void camisetaNegativaEnJsonConservaLaInscripcionOriginal() throws Exception {
+        Socio jugador = new Socio("camiseta@club.co", "clave");
+        jugador.setFechaNacimiento(LocalDate.now().minusYears(14));
+        Equipo equipo = new Equipo("Tigres", Categoria.SUB15, 5, new Futbol()) { };
+        equipo.inscribirSocio(jugador, 0, "Delantero");
+        persistencia.salvarClub();
+        Path archivo = raiz.resolve("current/deportivo.json");
+        Files.writeString(archivo, Files.readString(archivo).replace("\"camiseta\":\"0\"", "\"camiseta\":\"-1\""));
+
+        assertThrows(PersistenciaException.class, persistencia::cargarClub);
+        assertSame(equipo, Equipo.getEquiposRegistrados().get("Tigres"));
+        assertEquals(4, equipo.getCuposDisponibles());
+        assertEquals(0, equipo.getDorsal(jugador));
     }
 
     @Test

@@ -36,6 +36,7 @@ public class InscripcionEquipo {
 				|| !((DeporteConjunto) equipo.getDeporte()).getPosiciones().contains(posicion)) {
 			throw new IllegalArgumentException("Los datos de la inscripción no son válidos");
 		}
+		validarNumeroCamiseta(numeroCamiseta);
 		InscripcionEquipo inscripcion = new InscripcionEquipo();
 		inscripcion.vincular(socio, equipo, posicion, numeroCamiseta);
 		return inscripcion;
@@ -48,9 +49,7 @@ public class InscripcionEquipo {
 		if (socio == null || equipo == null || !(equipo.getDeporte() instanceof DeporteConjunto)) {
 			throw new IllegalArgumentException("Se requiere un socio y un equipo de deporte de conjunto");
 		}
-		if (numeroCamiseta < 0) {
-			throw new IllegalArgumentException("El número de camiseta no es válido");
-		}
+		validarNumeroCamiseta(numeroCamiseta);
 		if (!Equipo.getEquiposDisponibles().containsValue(equipo)) {
 			throw new IllegalStateException("El equipo no está disponible");
 		}
@@ -83,9 +82,16 @@ public class InscripcionEquipo {
 		}
 	}
 
+	private static void validarNumeroCamiseta(int numeroCamiseta) {
+		if (numeroCamiseta < 0) {
+			throw new IllegalArgumentException("El número de camiseta no es válido");
+		}
+	}
+
 	// Cambia la camiseta sin repetir numeros dentro del equipo
 	public void actualizarNumeroCamiseta(int numeroCamiseta) {
-		if (equipo == null || numeroCamiseta < 0) {
+		validarNumeroCamiseta(numeroCamiseta);
+		if (equipo == null) {
 			throw new IllegalArgumentException("El número de camiseta no es válido");
 		}
 		for (InscripcionEquipo inscripcion : equipo.getNomina()) {
